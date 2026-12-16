@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer"><meta name="robots" content="noindex,nofollow,noarchive">
+<title>Kiki’s Star Trail · 星光探险</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;min-height:100svh;display:grid;place-items:center;background:radial-gradient(ellipse at 74% -18%,#38677b,transparent 55%),linear-gradient(150deg,#172e52,#0a132a);color:#fff;font:16px/1.7 system-ui,"PingFang SC",sans-serif}
+main{margin:26px 0;width:min(90%,500px);text-align:center;overflow:hidden;border-radius:30px;padding:40px 26px 32px;background:linear-gradient(150deg,#1f4269,#12203e);box-shadow:0 18px 64px #02082152,inset 0 0 0 1px #ffffff20}h1{margin:10px 0 2px;line-height:1.22;font-size:clamp(28px,7vw,39px);letter-spacing:-.04em}small{letter-spacing:.17em;font-weight:bold;color:#ffdb8d}
+p{color:#d8eaf9;font-size:16px;min-height:27px}svg{display:block;margin:0 auto 16px;width:160px;height:100px}input,button{font:inherit;display:block;border:none;border-radius:15px;width:100%;padding:13px;margin:10px auto}button{background:linear-gradient(105deg,#ffe39c,#ffb659);font-weight:700;cursor:pointer;color:#30201a}input{font-size:16px;color:#152942;background:#f7fbff}progress{width:100%;accent-color:#ffcc70;height:14px}
+[hidden]{display:none}aside{font-size:13px;color:#bcd3e9;margin-top:16px}
+</style></head>
+<body><main><svg viewBox="0 0 176 110" aria-hidden="true"><defs><linearGradient id="star" x1="0" x2="0" y1="0" y2="1"><stop stop-color="#fff9ad"/><stop offset="1" stop-color="#ff9a32"/></linearGradient><path id="s" d="M0-37 11-13 38-10 18 8 23 35 0 22-24 35-19 8-38-10-11-13Z" fill="url(#star)" stroke="#ffe6a2" stroke-width="2" stroke-linejoin="round"/></defs><path d="M4 90 Q89 8 172 90" stroke="#baddf9" stroke-dasharray="3 6" stroke-width="2" fill="none"/><use href="#s" transform="translate(88 44) rotate(8)"/><use href="#s" transform="translate(22 78) rotate(-19) scale(.46)"/><use href="#s" transform="translate(154 78) rotate(20) scale(.46)"/></svg>
+<small>BRIDGE　·　星光探险</small><h1>Kiki’s Star Trail</h1>
+<p id="msg" role="status" aria-live="polite">正在准备探险……</p><progress id="bar" max="1" value="0" hidden></progress>
+<form hidden><input type="password" aria-label="分享密钥或完整链接" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="请粘贴完整链接或分享密钥" required><button>打开课件 →</button></form>
+<button id="retry" hidden>重新加载</button>
+<aside>首次打开需要下载视频和练习，请稍候。<br>仅供受邀朋友查看，请勿公开转发。</aside>
+<noscript>请使用支持 JavaScript 的浏览器打开。</noscript></main>
+<script>
+(()=>{
+const count=11,msg=document.querySelector('#msg'),bar=document.querySelector('#bar'),form=document.querySelector('form'),input=document.querySelector('input'),retry=document.querySelector('#retry');
+const promptForKey=text=>{bar.hidden=true;form.hidden=false;retry.hidden=true;msg.textContent=text};
+let running=false;
+async function openLesson(){
+ if(running)return;
+ const secret=location.hash.slice(1);
+ if(!/^[A-Za-z0-9_-]{43}$/.test(secret))return promptForKey('这是受邀访问的课件，请用完整分享链接打开。');
+ if(!self.crypto?.subtle||!self.DecompressionStream){msg.textContent='请复制完整链接，用新版 Safari 或 Chrome 打开。';return}
+ running=true;form.hidden=retry.hidden=true;bar.hidden=false;bar.value=0;msg.textContent='正在打开课件……';
+ try{
+ const key=await crypto.subtle.importKey('raw',Uint8Array.from(atob(secret.replace(/-/g,'+').replace(/_/g,'/')+'='),c=>c.charCodeAt(0)),{name:'AES-GCM'},false,['decrypt']);
+ const parts=new Array(count);let pos=0,n=0;
+ async function load(i){
+  let data;
+  for(let t=0;t<3;t++)try{
+   const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),55000)
+   try{const r=await fetch('part-'+i+'.bin',{signal:controller.signal,credentials:'omit',cache:t?'reload':'default'});if(!r.ok)throw new Error('Network');data=new Uint8Array(await r.arrayBuffer())}finally{clearTimeout(timer)}
+   break;
+  }catch(e){if(t===2)throw e;await new Promise(r=>setTimeout(r,800*(t+1)))}
+  parts[i]=await crypto.subtle.decrypt({name:'AES-GCM',iv:data.slice(0,12),additionalData:new TextEncoder().encode('trail-1/'+i+'/'+count)},key,data.subarray(12));
+  bar.value=++n/count;msg.textContent='正在加载视频和练习　'+Math.floor(bar.value*100)+'%';
+ }
+ await load(pos++);
+ async function worker(){while(pos<count)await load(pos++)}
+ await Promise.all([worker(),worker(),worker()]);
+ msg.textContent='课件已就绪，正在打开……';
+ const payload=new Blob(parts);parts.length=0;
+ const html=await new Response(payload.stream().pipeThrough(new DecompressionStream('gzip'))).text();
+ document.open();document.write(html);document.close()
+ }catch(e){running=false;if(e.name==='OperationError')return promptForKey('密钥无效或文件不完整，请检查分享链接。');msg.textContent='加载中断，请检查网络后重试。';retry.hidden=false;bar.hidden=true}
+}
+form.onsubmit=e=>{e.preventDefault();const k=input.value.trim().split('#').pop();input.value='';if(!/^[A-Za-z0-9_-]{43}$/.test(k))return promptForKey('链接不完整，请复制包含 # 之后内容的完整链接。');history.replaceState(null,'','#'+k);openLesson()};
+retry.onclick=()=>location.reload();window.addEventListener('hashchange',openLesson);openLesson()
+})();
+</script></body></html>
